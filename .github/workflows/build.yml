@@ -1,0 +1,90 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP: netmon
+  TARGET: x86_64-pc-windows-gnu
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET" --component clippy
+          rustup default stable
+
+      - name: Install zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+
+      - name: Resolve version
+        id: version
+        run: |
+          crate_version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            if [[ "$tag_version" != "$crate_version" ]]; then
+              echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $crate_version" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$crate_version" >> "$GITHUB_OUTPUT"
+
+      - name: Clippy
+        run: cargo-zigbuild clippy --release --locked --target "$TARGET" -- -D warnings
+
+      - name: Build
+        run: cargo zigbuild --release --locked --target "$TARGET"
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist portable
+          exe="target/$TARGET/release/$APP.exe"
+          makensis -V2 -DVERSION="$VERSION" -DEXE="$GITHUB_WORKSPACE/$exe" \
+            -DOUTFILE="$GITHUB_WORKSPACE/dist/$APP-$VERSION-setup.exe" "installer/$APP.nsi"
+          cp "$exe" LICENSE README.md portable/
+          (cd portable && zip -9 "../dist/$APP-$VERSION-portable.zip" *)
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP }}-${{ steps.version.outputs.version }}
+          path: dist/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            Windows 10 (1703 or later) or Windows 11, 64-bit.
+
+            - `netmon-${{ steps.version.outputs.version }}-setup.exe`: installer (per user, no administrator rights needed).
+            - `netmon-${{ steps.version.outputs.version }}-portable.zip`: the executable alone, to run from any folder.
+            - `SHA256SUMS.txt`: checksums of the files above.
+
+            The files are not code-signed, so SmartScreen may show a warning the first time. See the README for details.

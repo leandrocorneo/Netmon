@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>netmon</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--t1:#191919;--t2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.1);--s1:#257de0;--s2:#f47230;--serious:#f18a59;--critical:#dc3c3d;--good:#0aac23}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--t1:#efefef;--t2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.1);--s1:#338ced;--s2:#e76624}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--t1);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1200px;margin:0 auto;padding:24px 20px 32px}
+h1{font-size:22px;margin:0 0 4px;font-weight:650}
+h2{font-size:16px;margin:0;font-weight:600}
+.muted,.sub{color:var(--t2)}
+.sub{font-size:13px;margin:2px 0 0}
+header{margin-bottom:16px}
+.filters{display:flex;gap:0;margin:0 0 16px;border:1px solid var(--border);border-radius:8px;width:max-content;overflow:hidden;background:var(--surface)}
+.filters button{font:inherit;font-size:13px;border:0;background:none;color:var(--t2);padding:6px 14px;cursor:pointer}
+.filters button+button{border-left:1px solid var(--border)}
+.filters button:hover{background:color-mix(in srgb,var(--t1) 5%,transparent)}
+.filters button[aria-pressed=true]{color:var(--t1);font-weight:600;background:color-mix(in srgb,var(--t1) 8%,transparent)}
+button:focus-visible,.chart:focus-visible,summary:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.tile,.card{background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.tile{padding:14px 16px}
+.tile .lab{font-size:13px;color:var(--t2)}
+.tile .val{font-size:26px;font-weight:600;margin:2px 0;white-space:nowrap}
+.tile .val small{font-size:14px;font-weight:500;color:var(--t2);margin-left:3px}
+.tile .tsub{font-size:12px;color:var(--t2)}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 6px;border-radius:999px;font-size:12px;font-weight:600;color:var(--t1);background:color-mix(in srgb,var(--c) 18%,transparent);white-space:nowrap}
+.pill svg{flex:none}
+.tile .pill{margin-top:6px}
+.card{padding:16px 16px 10px;margin-bottom:16px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--t2);margin:8px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.chart{position:relative;margin-top:8px;outline:none;touch-action:pan-y}
+.chart svg{display:block;overflow:visible}
+.empty{padding:28px 0;text-align:center;color:var(--t2)}
+.tip{position:absolute;top:0;left:0;z-index:2;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.14);padding:8px 10px;font-size:12px;min-width:140px;white-space:nowrap}
+.tip .tt{color:var(--t2);margin-bottom:4px}
+.tip .r{display:flex;align-items:center;gap:7px;margin-top:2px}
+.tip .r b{font-weight:600;font-variant-numeric:tabular-nums}
+.tip .r i{font-style:normal;color:var(--t2)}
+.tip .pill{margin-top:6px}
+.k{display:inline-block;width:14px;height:0;border-top:2px solid;flex:none}
+.k.s1{border-color:var(--s1)}.k.s2{border-color:var(--s2)}.k.ref{border-top:1.5px dashed var(--t2)}
+.kb{display:inline-block;width:12px;height:12px;border-radius:2px;background:color-mix(in srgb,var(--critical) 22%,transparent);flex:none}
+
+.gl{stroke:var(--grid);stroke-width:1}
+.base{stroke:var(--axis);stroke-width:1}
+.yl,.xl,.ml{fill:var(--t2);font-size:11px;font-variant-numeric:tabular-nums}
+.yl{text-anchor:end}.xl{text-anchor:middle}
+.ml{font-size:12px;fill:var(--t1)}
+.ref{stroke:var(--t2);stroke-width:1.5;stroke-dasharray:6 4;fill:none}
+.lead{stroke:var(--axis);stroke-width:1;fill:none}
+.ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ln.s1{stroke:var(--s1)}.ln.s2{stroke:var(--s2)}
+.dot{stroke:var(--surface);stroke-width:2}
+.dot.s1,.bar{fill:var(--s1)}.dot.s2{fill:var(--s2)}
+.bar.on{fill:color-mix(in srgb,var(--s1) 70%,var(--t1))}
+.band{fill:var(--critical);opacity:.14}
+@media (prefers-color-scheme:dark){.band{opacity:.3}}
+.bandl{fill:var(--t2);font-size:11px}
+.xh{stroke:var(--t2);stroke-width:1}
+.wash{fill:var(--t1);opacity:.06}
+details{margin-top:6px;font-size:13px}
+summary{cursor:pointer;color:var(--t2);padding:4px 0;width:max-content}
+.tbl{max-height:360px;overflow:auto;margin-top:6px;border-top:1px solid var(--grid)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--grid)}
+th{color:var(--t2);font-weight:600;position:sticky;top:0;background:var(--surface)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--t2);margin:6px 0}
+footer{font-size:12px;color:var(--t2);text-align:center;margin-top:24px}
+@media (max-width:600px){main{padding:16px 12px}.tile .val{font-size:22px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1 data-t="title"></h1>
+<p class="sub" id="gen"></p>
+</header>
+<div id="nodata" class="card" hidden>
+<p class="empty" data-t="nodata"></p>
+</div>
+<div id="app" hidden>
+<div class="filters" role="group" data-t-aria="period">
+<button type="button" data-r="24h" aria-pressed="true" data-t="r24"></button><button type="button" data-r="7d" aria-pressed="false" data-t="r7"></button><button type="button" data-r="30d" aria-pressed="false" data-t="r30"></button>
+</div>
+<section class="tiles" id="tiles" data-t-aria="summary"></section>
+<section class="card" id="c-speed">
+<h2 data-t="speed"></h2>
+<p class="sub" data-t="speedSub"></p>
+<div class="legend"><span><i class="k s1"></i>Download</span><span><i class="k s2"></i>Upload</span><span><i class="k ref"></i><span data-t="planAlert"></span></span></div>
+<div class="chart" tabindex="0"><div class="tip" hidden></div></div>
+<details><summary data-t="showTable"></summary><div class="tbl"></div></details>
+</section>
+<section class="card" id="c-lat">
+<h2 data-t="latH"></h2>
+<p class="sub" id="lat-sub"></p>
+<div class="legend"><span><i class="kb"></i><span data-t="outageBand"></span></span></div>
+<div class="chart" tabindex="0"><div class="tip" hidden></div></div>
+<details><summary data-t="showTable"></summary><div class="tbl"></div></details>
+</section>
+<section class="card" id="c-loss">
+<h2 data-t="lossH"></h2>
+<p class="sub" id="loss-sub"></p>
+<div class="chart" tabindex="0"><div class="tip" hidden></div></div>
+<details><summary data-t="showTable"></summary><div class="tbl"></div></details>
+</section>
+<section class="card" id="c-out">
+<h2 data-t="outH"></h2>
+<p class="sub" data-t="outSub"></p>
+<div class="tbl" id="out-tbl" style="max-height:none;border-top:0"></div>
+</section>
+</div>
+<footer data-t="footer"></footer>
+</main>
+<script>
+const DATA = /*__NETMON_DATA__*/null;
+(function(){
+'use strict';
+var DICT={
+pt:{loc:'pt-BR',title:'netmon – sua conexão',noData:'Sem dados ainda',nodata:'Sem dados ainda. O netmon está coletando as primeiras medições; abra o relatório de novo daqui a alguns minutos.',
+period:'Período',r24:'24 h',r7:'7 dias',r30:'30 dias',summary:'Resumo',speed:'Velocidade',speedSub:'Testes de velocidade em Mbps',planAlert:'Plano e alerta',showTable:'Ver tabela',
+latH:'Latência da internet',outageBand:'Queda (faixa no gráfico)',lossH:'Perda de pacotes',outH:'Quedas',outSub:'Interrupções da internet no período',
+footer:'Gerado pelo netmon. Os dados ficam em %APPDATA%\\netmon\\data',generated:'Gerado em ',router:'Roteador ',isp:'Provedor (1º salto) ',
+lab24:'últimas 24 h',lab7:'últimos 7 dias',lab30:'últimos 30 dias',testOn:'teste de ',noTests:'nenhum teste ainda',below:'Abaixo do esperado',
+dlLast:'Download (último teste)',ulLast:'Upload (último teste)',latAvg:'Latência média',internet:'internet, ',lossTile:'Perda de pacotes',avg:'média, ',
+avail:'Disponibilidade',availSub:'minutos fora de queda, ',outages:'Quedas',total:'total ',none:'nenhuma, ',
+noSpeed:'Nenhum teste de velocidade no período',dense:' · pontos marcam o último teste e os downloads abaixo do alerta',speedAria:'Velocidade de download e upload por teste, ',
+plan:'Plano',alert:'Alerta',latSub:function(bl,lab){return 'Média de '+bl+' em ms · '+lab+' · quebras na linha = sem resposta'},noMeas:'Sem medições no período',
+latAria:'Latência média da internet, ',outage:'Queda',noDataBucket:'Sem dados neste intervalo',noReply:'sem resposta',mean:'média',max:'máxima',loss:'perda',
+outageCol:'Queda: ',noDiag:'sem diagnóstico',lossSub:function(bl,lab){return 'Perda média por intervalo de '+bl+', em % · '+lab},lossAria:'Perda de pacotes por intervalo, ',
+meanLoss:'perda média',noRows:'Sem dados no período',dateTime:'Data e hora',link:'Conexão',tests:' testes, mais recentes primeiro',
+interval:'Intervalo',meanMs:'Média (ms)',maxMs:'Máxima (ms)',lossCol:'Perda',latNote:function(bl,n){return 'Intervalos de '+bl+' com medição, mais recentes primeiro ('+n+')'},
+meanLossCol:'Perda média',lossNote:function(bl,n){return 'Apenas intervalos de '+bl+' com perda acima de zero ('+n+')'},
+ongoing:'em andamento',noOutages:'Nenhuma queda no período',start:'Início',end:'Fim',duration:'Duração',diagnosis:'Diagnóstico',
+links:{cable:'cabo',cabo:'cabo',wifi:'Wi-Fi'},
+diag:{'no-link':'Sem conexão local (cabo/Wi-Fi desconectado)',wifi:'Wi-Fi/roteador',router:'Roteador/cabo',isp:'Modem/ONU ou provedor',upstream:'Provedor (rota externa)'}},
+en:{loc:'en-US',title:'netmon – your connection',noData:'No data yet',nodata:'No data yet. netmon is collecting its first measurements; open the report again in a few minutes.',
+period:'Period',r24:'24 h',r7:'7 days',r30:'30 days',summary:'Summary',speed:'Speed',speedSub:'Speed tests in Mbps',planAlert:'Plan and alert',showTable:'Show table',
+latH:'Internet latency',outageBand:'Outage (shaded band)',lossH:'Packet loss',outH:'Outages',outSub:'Internet interruptions in the period',
+footer:'Generated by netmon. Data is stored in %APPDATA%\\netmon\\data',generated:'Generated ',router:'Router ',isp:'ISP (first hop) ',
+lab24:'last 24 h',lab7:'last 7 days',lab30:'last 30 days',testOn:'test on ',noTests:'no tests yet',below:'Below expected',
+dlLast:'Download (last test)',ulLast:'Upload (last test)',latAvg:'Average latency',internet:'internet, ',lossTile:'Packet loss',avg:'average, ',
+avail:'Availability',availSub:'minutes without outage, ',outages:'Outages',total:'total ',none:'none, ',
+noSpeed:'No speed tests in this period',dense:' · dots mark the latest test and downloads below the alert',speedAria:'Download and upload speed per test, ',
+plan:'Plan',alert:'Alert',latSub:function(bl,lab){return bl+' average in ms · '+lab+' · gaps in the line = no reply'},noMeas:'No measurements in this period',
+latAria:'Average internet latency, ',outage:'Outage',noDataBucket:'No data in this interval',noReply:'no reply',mean:'average',max:'max',loss:'loss',
+outageCol:'Outage: ',noDiag:'no diagnosis',lossSub:function(bl,lab){return 'Average loss per '+bl+' interval, in % · '+lab},lossAria:'Packet loss per interval, ',
+meanLoss:'average loss',noRows:'No data in this period',dateTime:'Date and time',link:'Link',tests:' tests, most recent first',
+interval:'Interval',meanMs:'Average (ms)',maxMs:'Max (ms)',lossCol:'Loss',latNote:function(bl,n){return bl+' intervals with measurements, most recent first ('+n+')'},
+meanLossCol:'Average loss',lossNote:function(bl,n){return 'Only '+bl+' intervals with loss above zero ('+n+')'},
+ongoing:'ongoing',noOutages:'No outages in this period',start:'Start',end:'End',duration:'Duration',diagnosis:'Diagnosis',
+links:{cable:'cable',cabo:'cable',wifi:'Wi-Fi'},
+diag:{'no-link':'No local connection (cable or Wi-Fi disconnected)',wifi:'Wi-Fi/router',router:'Router/cable',isp:'Modem/ONT or ISP',upstream:'ISP (upstream route)'}}};
+var D=DATA;
+var LANG=D&&D.lang==='pt'?'pt':D&&D.lang==='en'?'en':(/^pt/i.test(navigator.language||'')?'pt':'en');
+var T=DICT[LANG];
+document.documentElement.lang=T.loc;
+document.title=T.title;
+document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=T[e.dataset.t]});
+document.querySelectorAll('[data-t-aria]').forEach(function(e){e.setAttribute('aria-label',T[e.dataset.tAria])});
+document.getElementById('gen').textContent=T.noData;
+function linkName(v){return v&&v!=='?'?(T.links[v]||v):''}
+function diagName(v){return v?(T.diag[v]||v):T.noDiag}
+var MIN=6e4,H=36e5,DAY=864e5,NS='http://www.w3.org/2000/svg';
+var $=function(s,r){return (r||document).querySelector(s)};
+var nfc={};
+function nf(v,d){return (nfc[d]||(nfc[d]=new Intl.NumberFormat(T.loc,{minimumFractionDigits:d,maximumFractionDigits:d}))).format(v)}
+function p2(n){return String(n).padStart(2,'0')}
+function hm(t){var d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())}
+function dm(t){var d=new Date(t);return LANG==='pt'?p2(d.getDate())+'/'+p2(d.getMonth()+1):p2(d.getMonth()+1)+'/'+p2(d.getDate())}
+function dmhm(t){return dm(t)+' '+hm(t)}
+function dur(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);s%=60;if(m<60)return m+' min'+(s?' '+p2(s)+' s':'');var h=Math.floor(m/60);m%=60;if(h<24)return h+' h '+p2(m)+' min';var d=Math.floor(h/24);h%=24;return d+' d '+p2(h)+' h '+p2(m)+' min'}
+function mbps(v){return v==null?'—':nf(v,v<100?1:0)}
+function ms(v){return v==null||isNaN(v)?'—':nf(v,v<100?1:0)}
+function pct(v,d){return nf(v,d==null?(v>0&&v<1?2:1):d)+'%'}
+function el(tag,cls,parent,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function sv(tag,a,parent){var e=document.createElementNS(NS,tag);for(var k in a)if(a[k]!=null)e.setAttribute(k,a[k]);if(parent)parent.appendChild(e);return e}
+var ICON={
+serious:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.2 13.2 12.3H.8z" fill="var(--serious)"/><path d="M7 5v3.6M7 10.2v.1" stroke="#0b0b0b" stroke-width="1.6" stroke-linecap="round"/></svg>',
+critical:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.2" fill="var(--critical)"/><path d="M7 3.8v3.8M7 10v.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>'};
+function pill(level,text){var s=el('span','pill');s.style.setProperty('--c','var(--'+level+')');s.innerHTML=ICON[level];s.appendChild(document.createTextNode(text));return s}
+
+if(!D||typeof D!=='object'){$('#nodata').hidden=false;return}
+var LAT=D.lat||[],SPD=D.speed||[],OUT=D.outages||[];
+var NOW=D.generated||Date.now(),PLAN=+D.plan_mbps||0,ALERT=+D.alert_mbps||0;
+(function(){var g=new Date(NOW).toLocaleString(T.loc,{dateStyle:'long',timeStyle:'short'});var p=[T.generated+g];
+if(D.gateway)p.push(T.router+D.gateway);if(D.isp_hop)p.push(T.isp+D.isp_hop);$('#gen').textContent=p.join(' · ')})();
+$('#app').hidden=false;
+if(!LAT.length&&!SPD.length){$('#nodata').hidden=false}
+
+var RANGES={'24h':{ms:DAY,bs:2*MIN,lab:T.lab24,bl:'2 min'},'7d':{ms:7*DAY,bs:10*MIN,lab:T.lab7,bl:'10 min'},'30d':{ms:30*DAY,bs:H,lab:T.lab30,bl:'1 h'}};
+var S=null;
+function lb(a,t){var lo=0,hi=a.length;while(lo<hi){var m=(lo+hi)>>1;if(a[m][0]<t)lo=m+1;else hi=m}return lo}
+
+function compute(key){
+var R=RANGES[key],bs=R.bs,t0=Math.floor((NOW-R.ms)/bs)*bs,n=Math.floor((NOW-t0)/bs)+1;
+var sA=new Float64Array(n),cA=new Uint16Array(n),mx=new Float64Array(n).fill(NaN),sL=new Float64Array(n),cR=new Uint16Array(n);
+var i0=lb(LAT,t0),sumA=0,cntA=0,sumL=0,cntL=0;
+var outs=OUT.filter(function(o){return o[0]<=NOW&&(o[1]==null?NOW:o[1])>=t0});
+var oi=0,inOut=0,rows=0;
+for(var i=i0;i<LAT.length;i++){var r=LAT[i],t=r[0];if(t>NOW)break;var b=Math.floor((t-t0)/bs);if(b<0||b>=n)continue;
+rows++;cR[b]++;if(r[1]!=null){sA[b]+=r[1];cA[b]++;sumA+=r[1];cntA++}
+if(r[2]!=null&&!(r[2]<=mx[b]))mx[b]=r[2];
+if(r[3]!=null){sL[b]+=r[3];sumL+=r[3];cntL++}
+while(oi<outs.length&&outs[oi][1]!=null&&outs[oi][1]<=t)oi++;
+if(oi<outs.length&&t>=outs[oi][0])inOut++}
+var avg=new Float64Array(n),loss=new Float64Array(n),maxAvg=0,maxLoss=0;
+for(var j=0;j<n;j++){avg[j]=cA[j]?sA[j]/cA[j]:NaN;loss[j]=cR[j]?sL[j]/cR[j]:NaN;if(avg[j]>maxAvg)maxAvg=avg[j];if(loss[j]>maxLoss)maxLoss=loss[j]}
+var sp=SPD.slice(lb(SPD,t0)).filter(function(r){return r[0]<=NOW});
+S={key:key,R:R,bs:bs,t0:t0,t1:NOW,n:n,avg:avg,mx:mx,loss:loss,cnt:cR,maxAvg:maxAvg,maxLoss:maxLoss,rows:rows,
+latAvg:cntA?sumA/cntA:null,lossAvg:cntL?sumL/cntL:null,avail:rows?(1-inOut/rows)*100:null,outs:outs,sp:sp}}
+
+function outAt(a,b){for(var i=0;i<S.outs.length;i++){var o=S.outs[i],e=o[1]==null?NOW:o[1];if(o[0]<b&&e>=a)return o}return null}
+
+function tile(host,lab,val,unit,sub,extra){var t=el('div','tile',host);el('div','lab',t,lab);var v=el('div','val',t,val);if(unit&&val!=='—')el('small',null,v,unit);if(sub)el('div','tsub',t,sub);if(extra)t.appendChild(extra)}
+function tiles(){var h=$('#tiles');h.textContent='';var last=SPD[SPD.length-1],lab=S.R.lab;
+var when=last?T.testOn+dmhm(last[0])+(linkName(last[3])?' ('+linkName(last[3])+')':''):T.noTests;
+var pl=null;if(last&&ALERT&&last[1]!=null&&last[1]<ALERT)pl=pill(last[1]<ALERT/2?'critical':'serious',T.below);
+tile(h,T.dlLast,last?mbps(last[1]):'—','Mbps',when,pl);
+tile(h,T.ulLast,last?mbps(last[2]):'—','Mbps',when);
+tile(h,T.latAvg,S.latAvg==null?'—':ms(S.latAvg),'ms',T.internet+lab);
+tile(h,T.lossTile,S.lossAvg==null?'—':pct(S.lossAvg),null,T.avg+lab);
+tile(h,T.avail,S.avail==null?'—':pct(Math.floor(S.avail*100)/100,2),null,T.availSub+lab);
+var tot=0;S.outs.forEach(function(o){tot+=(o[1]==null?NOW:o[1])-o[0]});
+tile(h,T.outages,String(S.outs.length),null,S.outs.length?T.total+dur(tot):T.none+lab)}
+
+function nice(max,cnt){max=max>0?max:1;var raw=max/(cnt||4),p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,st=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p,top=Math.ceil(max/st-1e-9)*st,t=[];for(var v=0;v<=top+st/2;v+=st)t.push(+v.toFixed(6));return{top:top,ticks:t}}
+function tticks(t0,t1,pw){var want=Math.max(2,Math.floor(pw/78)),span=t1-t0,steps=[H,2*H,3*H,6*H,12*H,DAY,2*DAY,3*DAY,7*DAY],st=steps[steps.length-1];
+for(var i=0;i<steps.length;i++)if(span/steps[i]<=want){st=steps[i];break}
+var d=new Date(t0),out=[];if(st<DAY){d.setMinutes(0,0,0);var sh=st/H;while(d.getHours()%sh)d.setHours(d.getHours()+1)}else d.setHours(0,0,0,0);
+var g=0;while(+d<=t1&&g++<500){if(+d>=t0)out.push(+d);if(st<DAY)d.setHours(d.getHours()+st/H);else d.setDate(d.getDate()+st/DAY)}
+return{ticks:out,fmt:function(t){return st<DAY&&new Date(t).getHours()!==0?hm(t):dm(t)}}}
+function clear(host){var s=host.querySelector('svg');if(s)s.remove();var e=host.querySelector('.empty');if(e)e.remove();host.querySelector('.tip').hidden=true;host.onpointermove=host.onpointerleave=host.onkeydown=host.onblur=null}
+function empty(host,msg){clear(host);el('p','empty',host,msg)}
+function frame(host,ph,Y,fy){clear(host);var W=Math.max(300,host.clientWidth||800),nar=W<620,m={l:44,r:nar?78:124,t:12,b:26},Ht=ph+m.t+m.b,pw=W-m.l-m.r;
+var svg=sv('svg',{width:W,height:Ht,viewBox:'0 0 '+W+' '+Ht,role:'img'});host.insertBefore(svg,host.firstChild);
+var x=function(t){return m.l+(t-S.t0)/(S.t1-S.t0)*pw},y=function(v){return m.t+ph-v/Y.top*ph};
+var g=sv('g',{},svg);
+Y.ticks.forEach(function(v){var yy=Math.round(y(v))+.5;sv('line',{x1:m.l,x2:m.l+pw,y1:yy,y2:yy,class:v?'gl':'base'},g);sv('text',{x:m.l-8,y:yy+4,class:'yl'},g).textContent=fy(v)});
+var tk=tticks(S.t0,S.t1,pw);tk.ticks.forEach(function(t){var xx=Math.round(x(t))+.5;if(xx<m.l+16||xx>m.l+pw-16)return;sv('line',{x1:xx,x2:xx,y1:m.t+ph,y2:m.t+ph+4,class:'base'},g);sv('text',{x:xx,y:m.t+ph+18,class:'xl'},g).textContent=tk.fmt(t)});
+return{svg:svg,x:x,y:y,m:m,W:W,ph:ph,pw:pw,nar:nar,bot:m.t+ph,R:m.l+pw}}
+function tipRow(parent,key,val,name){var r=el('div','r',parent);if(key)el('i',key,r);el('b',null,r,val);if(name)el('i',null,r,name);return r}
+function hover(host,f,n,pick,show){var tip=host.querySelector('.tip'),cur=-1,hl=sv('g',{},f.svg);
+function hide(){tip.hidden=true;hl.textContent='';cur=-1}
+function go(i){if(n<1)return;i=Math.max(0,Math.min(n-1,i));cur=i;hl.textContent='';tip.textContent='';var px=show(i,hl,tip);if(px==null){hide();return}
+tip.hidden=false;var w=tip.offsetWidth,l=px+14;if(l+w>host.clientWidth)l=px-14-w;if(l<0)l=0;tip.style.transform='translate('+Math.round(l)+'px,'+(f.m.t+4)+'px)'}
+host.onpointermove=function(e){var b=f.svg.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;if(px<f.m.l-6||px>f.R+6||py<0||py>f.bot+f.m.b){hide();return}var i=pick(px);if(i!==cur)go(i)};
+host.onpointerleave=hide;host.onblur=hide;
+host.onkeydown=function(e){var d={ArrowLeft:-1,ArrowRight:1,Home:-1e9,End:1e9}[e.key];if(d==null){if(e.key==='Escape')hide();return}e.preventDefault();go(cur<0?(d<0?n-1:0):cur+d)};}
+function sideLabels(f,items){items.sort(function(a,b){return a.y-b.y});var gap=15,i;items.forEach(function(it){it.ny=it.y});
+for(i=1;i<items.length;i++)if(items[i].ny<items[i-1].ny+gap)items[i].ny=items[i-1].ny+gap;
+for(i=items.length-1;i>=0;i--){var lim=i===items.length-1?f.bot+4:items[i+1].ny-gap;if(items[i].ny>lim)items[i].ny=lim}
+var g=sv('g',{},f.svg),x0=f.R+4;items.forEach(function(it){var moved=Math.abs(it.ny-it.y)>1.5;
+if(moved)sv('path',{d:'M'+(f.R+1)+' '+it.y+'L'+(x0+5)+' '+it.ny,class:'lead'},g);var tx=x0+(moved?8:6);
+if(it.key){sv('line',{x1:tx,x2:tx+10,y1:it.ny,y2:it.ny,class:it.key==='ref'?'ref':'ln '+it.key,'stroke-dasharray':it.key==='ref'?'3 2':null},g);tx+=14}
+sv('text',{x:tx,y:it.ny+4,class:'ml'},g).textContent=it.t})}
+
+function drawSpeed(){var host=$('#c-speed .chart'),sp=S.sp;
+if(!sp.length){empty(host,T.noSpeed);return}
+var mx=Math.max(PLAN,ALERT);sp.forEach(function(r){mx=Math.max(mx,r[1]||0,r[2]||0)});
+var f=frame(host,230,nice(mx*1.04,5),function(v){return nf(v,0)}),svg=f.svg;
+$('#c-speed .sub').textContent=T.speedSub+' · '+S.R.lab+(f.pw/sp.length<12?T.dense:'');
+svg.setAttribute('aria-label',T.speedAria+S.R.lab);
+[[PLAN,T.plan],[ALERT,T.alert]].forEach(function(a){if(a[0]>0){var yy=f.y(a[0]);sv('line',{x1:f.m.l,x2:f.R,y1:yy,y2:yy,class:'ref'},svg)}});
+var ser=[[1,'s1','Download'],[2,'s2','Upload']],lab=[];
+ser.forEach(function(s){var d='',prev=null;sp.forEach(function(r){var v=r[s[0]];if(v==null){prev=null;return}d+=(prev==null||r[0]-prev>12*H?'M':'L')+f.x(r[0]).toFixed(1)+' '+f.y(v).toFixed(1);prev=r[0]});
+if(d)sv('path',{d:d,class:'ln '+s[1]},svg)});
+var dense=f.pw/sp.length<12;
+[ser[1],ser[0]].forEach(function(s){var g=sv('g',{},svg);sp.forEach(function(r,i){var v=r[s[0]];if(v!=null&&(!dense||i===sp.length-1||(s[0]===1&&ALERT&&v<ALERT)))sv('circle',{cx:f.x(r[0]).toFixed(1),cy:f.y(v).toFixed(1),r:5,class:'dot '+s[1]},g)})});
+ser.forEach(function(s){for(var i=sp.length-1;i>=0;i--)if(sp[i][s[0]]!=null){lab.push({y:f.y(sp[i][s[0]]),key:s[1],t:(f.nar?'':s[2]+' ')+mbps(sp[i][s[0]])});break}});
+if(PLAN>0)lab.push({y:f.y(PLAN),key:'ref',t:T.plan+' '+nf(PLAN,0)+(f.nar?'':' Mbps')});
+if(ALERT>0)lab.push({y:f.y(ALERT),key:'ref',t:T.alert+' '+nf(ALERT,0)+(f.nar?'':' Mbps')});
+sideLabels(f,lab);
+var xs=sp.map(function(r){return f.x(r[0])});
+hover(host,f,sp.length,function(px){var lo=0,hi=xs.length-1;while(lo<hi){var m=(lo+hi)>>1;if(xs[m]<px)lo=m+1;else hi=m}if(lo>0&&px-xs[lo-1]<xs[lo]-px)lo--;return lo},
+function(i,hl,tip){var r=sp[i],x=xs[i];sv('line',{x1:x,x2:x,y1:f.m.t,y2:f.bot,class:'xh'},hl);
+ser.forEach(function(s){if(r[s[0]]!=null)sv('circle',{cx:x,cy:f.y(r[s[0]]),r:7,class:'dot '+s[1]},hl)});
+el('div','tt',tip,dmhm(r[0])+(linkName(r[3])?' · '+linkName(r[3]):''));
+tipRow(tip,'k s1',mbps(r[1])+' Mbps','Download');tipRow(tip,'k s2',mbps(r[2])+' Mbps','Upload');
+if(PLAN||ALERT){var n=el('div','tt',tip,T.plan+' '+nf(PLAN,0)+' · '+T.alert+' '+nf(ALERT,0)+' Mbps');n.style.margin='6px 0 0'}
+if(ALERT&&r[1]!=null&&r[1]<ALERT)tip.appendChild(pill(r[1]<ALERT/2?'critical':'serious',T.below));return x})}
+
+function bucketLabel(i){var a=S.t0+i*S.bs;return dm(a)+' '+hm(a)+'–'+hm(a+S.bs)}
+function drawLat(){var host=$('#c-lat .chart');$('#lat-sub').textContent=T.latSub(S.R.bl,S.R.lab);
+if(!S.rows){empty(host,T.noMeas);return}
+var f=frame(host,220,nice(Math.max(S.maxAvg,10),4),function(v){return nf(v,0)}),svg=f.svg,n=S.n,bs=S.bs,cx=function(i){return f.x(S.t0+(i+.5)*bs)};
+svg.setAttribute('aria-label',T.latAria+S.R.lab);
+var gb=sv('g',{},svg);S.outs.forEach(function(o){var a=f.x(Math.max(o[0],S.t0)),b=f.x(Math.min(o[1]==null?NOW:o[1],NOW)),w=Math.max(3,b-a);
+sv('rect',{x:a.toFixed(1),y:f.m.t,width:w.toFixed(1),height:f.ph,class:'band'},gb);if(w>=46)sv('text',{x:(a+4).toFixed(1),y:f.m.t+12,class:'bandl'},gb).textContent=T.outage});
+var d='',seg=0,last=-1;for(var i=0;i<n;i++){var v=S.avg[i];if(isNaN(v)){if(seg===1)d+='h.01';seg=0;continue}
+d+=(seg?'L':'M')+cx(i).toFixed(1)+' '+f.y(v).toFixed(1);seg++;last=i}if(seg===1)d+='h.01';
+sv('path',{d:d,class:'ln s1'},svg);
+if(last>=0){sv('circle',{cx:cx(last),cy:f.y(S.avg[last]),r:5,class:'dot s1'},svg);sideLabels(f,[{y:f.y(S.avg[last]),t:ms(S.avg[last])+' ms'}])}
+hover(host,f,n,function(px){return Math.floor((px-f.m.l)/f.pw*(S.t1-S.t0)/bs)},function(i,hl,tip){var x=cx(i),a=S.t0+i*bs,v=S.avg[i];
+sv('line',{x1:x,x2:x,y1:f.m.t,y2:f.bot,class:'xh'},hl);if(!isNaN(v))sv('circle',{cx:x,cy:f.y(v),r:5,class:'dot s1'},hl);
+el('div','tt',tip,bucketLabel(i));
+if(!S.cnt[i])el('div','r',tip,T.noDataBucket);
+else{tipRow(tip,'k s1',isNaN(v)?T.noReply:ms(v)+' ms',T.mean);tipRow(tip,null,isNaN(S.mx[i])?'—':ms(S.mx[i])+' ms',T.max);tipRow(tip,null,pct(S.loss[i]),T.loss)}
+var o=outAt(a,a+bs);if(o)tip.appendChild(pill('critical',T.outageCol+diagName(o[2])));return x})}
+
+function drawLoss(){var host=$('#c-loss .chart');$('#loss-sub').textContent=T.lossSub(S.R.bl,S.R.lab);
+if(!S.rows){empty(host,T.noMeas);return}
+var f=frame(host,130,nice(Math.max(S.maxLoss,1),3),function(v){return nf(v,v%1?1:0)+'%'}),svg=f.svg,n=S.n,slot=f.pw/n,bw=slot>=6?Math.min(24,slot-2):Math.max(1,slot*.75);
+svg.setAttribute('aria-label',T.lossAria+S.R.lab);
+var g=sv('g',{},svg),bars=[];for(var i=0;i<n;i++){var v=S.loss[i];if(!(v>0))continue;var x=f.m.l+i*slot+(slot-bw)/2,h=Math.max(1,f.bot-f.y(v)),r=bw>=8?Math.min(4,bw/2,h):0,y0=f.bot-h;
+bars[i]=sv('path',{d:'M'+x.toFixed(2)+' '+f.bot+'V'+(y0+r).toFixed(2)+(r?'q0 -'+r+' '+r+' -'+r:'')+'H'+(x+bw-r).toFixed(2)+(r?'q'+r+' 0 '+r+' '+r:'')+'V'+f.bot+'Z',class:'bar'},g)}
+hover(host,f,n,function(px){return Math.floor((px-f.m.l)/slot)},function(i,hl,tip){var x=f.m.l+(i+.5)*slot,w=Math.max(slot,8),a=S.t0+i*S.bs;
+sv('rect',{x:x-w/2,y:f.m.t,width:w,height:f.ph,class:'wash'},hl);bars.forEach(function(b){b&&b.classList.remove('on')});if(bars[i])bars[i].classList.add('on');
+el('div','tt',tip,bucketLabel(i));if(!S.cnt[i])el('div','r',tip,T.noDataBucket);else tipRow(tip,'k s1',pct(S.loss[i]),T.meanLoss);
+var o=outAt(a,a+S.bs);if(o)tip.appendChild(pill('critical',T.outageCol+diagName(o[2])));return x});
+var ol=host.onpointerleave;host.onpointerleave=host.onblur=function(){bars.forEach(function(b){b&&b.classList.remove('on')});ol()}}
+
+function table(host,head,rows,note){host.textContent='';if(note)el('p','note',host,note);if(!rows.length){el('p','empty',host,T.noRows);return}
+var t=el('table',null,host),tr=el('tr',null,el('thead',null,t));head.forEach(function(h){el('th',h[1]?'n':null,tr,h[0])});var tb=el('tbody',null,t),fr=document.createDocumentFragment();
+rows.forEach(function(r){var tr=el('tr',null,fr);r.forEach(function(c,j){var td=el('td',head[j][1]?'n':null,tr);if(c&&c.nodeType)td.appendChild(c);else td.textContent=c})});tb.appendChild(fr)}
+var TB={
+'c-speed':function(h){table(h,[[T.dateTime],['Download (Mbps)',1],['Upload (Mbps)',1],[T.link]],S.sp.slice().reverse().map(function(r){return[dmhm(r[0]),mbps(r[1]),mbps(r[2]),linkName(r[3])||'—']}),(PLAN>0?T.plan+' '+nf(PLAN,0)+' Mbps · '+T.alert+' '+nf(ALERT,0)+' Mbps · ':'')+S.sp.length+T.tests)},
+'c-lat':function(h){var rows=[];for(var i=S.n-1;i>=0;i--)if(S.cnt[i])rows.push([bucketLabel(i),ms(S.avg[i]),ms(S.mx[i]),pct(S.loss[i])]);
+table(h,[[T.interval],[T.meanMs,1],[T.maxMs,1],[T.lossCol,1]],rows,T.latNote(S.R.bl,rows.length))},
+'c-loss':function(h){var rows=[];for(var i=S.n-1;i>=0;i--)if(S.loss[i]>0)rows.push([bucketLabel(i),pct(S.loss[i])]);
+table(h,[[T.interval],[T.meanLossCol,1]],rows,T.lossNote(S.R.bl,rows.length))}};
+function fillTables(){Object.keys(TB).forEach(function(id){var d=$('#'+id+' details');if(d.open)TB[id](d.querySelector('.tbl'));else d.querySelector('.tbl').textContent=''})}
+Object.keys(TB).forEach(function(id){var d=$('#'+id+' details');d.addEventListener('toggle',function(){if(d.open)TB[id](d.querySelector('.tbl'))})});
+function outTable(){var rows=S.outs.slice().reverse().map(function(o){var e=o[1]==null?NOW:o[1];return[dmhm(o[0]),o[1]==null?T.ongoing:dmhm(o[1]),dur(e-o[0]),pill('critical',diagName(o[2]))]});
+var h=$('#out-tbl');if(!rows.length){h.textContent='';el('p','empty',h,T.noOutages);return}table(h,[[T.start],[T.end],[T.duration,1],[T.diagnosis]],rows)}
+
+function charts(){drawSpeed();drawLat();drawLoss()}
+function render(key){compute(key);document.querySelectorAll('.filters button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.r===key)});tiles();charts();fillTables();outTable()}
+document.querySelector('.filters').addEventListener('click',function(e){var b=e.target.closest('button');if(b&&b.dataset.r!==S.key)render(b.dataset.r)});
+var lw=0,tm;window.addEventListener('resize',function(){clearTimeout(tm);tm=setTimeout(function(){var w=$('#c-lat').clientWidth;if(w!==lw){lw=w;charts()}},150)});
+render('24h');lw=$('#c-lat').clientWidth;
+})();
+</script>
+</body>
+</html>
